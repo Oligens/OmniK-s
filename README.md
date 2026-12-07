@@ -14,6 +14,7 @@ OmniKès est une plateforme web de gestion commerciale, de point de vente et de 
 - [Architecture technique](docs/architecture.md)
 - [Modèle de données](docs/data-model.md)
 - [Plan de développement](docs/roadmap.md)
+- [Installation de la Phase 1](docs/phase-1-setup.md)
 - [Règles métier et comptables](docs/business-rules.md)
 - [Migration SQL initiale](db/migrations/0001_initial_schema.sql)
 
