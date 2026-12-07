@@ -6,6 +6,7 @@ type Ctx = { params: Promise<{ resource: string }> };
 const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 const n = (v: unknown) => Number(v || 0);
 const s = (v: unknown) => String(v ?? "").trim();
+const paymentMethod = (v: unknown) => { const value=s(v).toLowerCase(); return value.includes("mobile")||value.includes("moncash")||value.includes("natcash") ? "mobile_money" : value.includes("bank")||value.includes("virement") ? "bank_transfer" : value.includes("card")||value.includes("carte") ? "card" : value.includes("cheque")||value.includes("chèque") ? "cheque" : value.includes("cash")||value.includes("espèce")||value.includes("espece") ? "cash" : "other"; };
 
 async function context(client: PoolClient) {
   const [loc, warehouse, session, user] = await Promise.all([
@@ -95,6 +96,7 @@ export async function POST(request: NextRequest, {params}: Ctx) {
         if(!product.rowCount) throw new Error("Sélectionnez un produit existant.");
         const p=product.rows[0], qty=n(body.quantity)||1, price=n(body.unitPrice)||Number(p.sale_price), discount=n(body.discount), tax=n(body.tax);
         const subtotal=qty*price, total=Math.max(0,subtotal-discount+tax), paid=Math.min(total,Math.max(0,n(body.paid)));
+        if(total<=0) throw new Error("Le total de la vente doit être supérieur à zéro.");
         const customerLookup=s(body.customerId)||s(body.customer);
         const customerResult=customerLookup?await client.query("SELECT id FROM customers WHERE company_id=$1 AND (id::text=$2 OR display_name ILIKE $3) LIMIT 1",[DEMO_COMPANY_ID,customerLookup,customerLookup]):{rows:[]};
         const customerId=customerResult.rows[0]?.id||null;
@@ -107,10 +109,10 @@ export async function POST(request: NextRequest, {params}: Ctx) {
         if(p.track_inventory) await client.query(`INSERT INTO stock_movements(company_id,warehouse_id,product_id,movement_type,quantity_delta,unit_cost,currency_code,source_type,source_id,created_by)
           VALUES($1,$2,$3,'sale_issue',$4,$5,'HTG','sale',$6,$7)`,[DEMO_COMPANY_ID,ctx.warehouseId,p.id,-qty,n(body.unitCost),saleId,ctx.userId]);
         if(paid>0) await client.query(`INSERT INTO cash_movements(company_id,cash_session_id,direction,movement_type,description,reference,payment_method,currency_code,amount,source_type,source_id,created_by)
-          VALUES($1,$2,'in','sale_receipt',$3,$4,$5,'HTG',$6,'sale',$7,$8)`,[DEMO_COMPANY_ID,ctx.cashSessionId,`Encaissement vente ${h.rows[0].number}`,h.rows[0].number,s(body.method)||"cash",paid,saleId,ctx.userId]);
+          VALUES($1,$2,'in','sale_receipt',$3,$4,$5,'HTG',$6,'sale',$7,$8)`,[DEMO_COMPANY_ID,ctx.cashSessionId,`Encaissement vente ${h.rows[0].number}`,h.rows[0].number,paymentMethod(body.method),paid,saleId,ctx.userId]);
         if(paid>0 && customerId) await client.query(`INSERT INTO customer_payments(company_id,customer_id,sale_id,cash_session_id,payment_number,payment_method,currency_code,exchange_rate,amount,functional_amount,status,received_by)
           VALUES($1,$2,$3,$4,$5,$6,'HTG',1,$7,$7,'posted',$8)`,
-          [DEMO_COMPANY_ID,customerId,saleId,ctx.cashSessionId,`ENC-${h.rows[0].number}`,s(body.method)||"cash",paid,ctx.userId]);
+          [DEMO_COMPANY_ID,customerId,saleId,ctx.cashSessionId,`ENC-${h.rows[0].number}`,paymentMethod(body.method),paid,ctx.userId]);
         await createAutoEntry(client,{kind:"sale",sourceId:saleId,number:h.rows[0].number,date:body.date,amount:total,paid,journalCode:"VT"});
         return {id:saleId,number:h.rows[0].number,total};
       }
@@ -122,6 +124,7 @@ export async function POST(request: NextRequest, {params}: Ctx) {
         const product=await client.query("SELECT id,name,purchase_cost FROM products WHERE company_id=$1 AND (id::text=$2 OR sku=$2 OR name ILIKE $3) AND is_active=true",[DEMO_COMPANY_ID,s(body.productId)||s(body.product),s(body.productId)||s(body.product)]);
         if(!supplierId || !product.rowCount) throw new Error("Sélectionnez un fournisseur et un produit existants.");
         const p=product.rows[0], qty=n(body.quantity)||1, cost=n(body.unitCost)||Number(p.purchase_cost), tax=n(body.tax), subtotal=qty*cost,total=subtotal+tax,paid=Math.min(total,Math.max(0,n(body.paid)));
+        if(total<=0) throw new Error("Le total de l'achat doit être supérieur à zéro.");
         const h=await client.query(`INSERT INTO purchases(company_id,location_id,supplier_id,document_number,supplier_invoice_number,currency_code,subtotal,tax_total,grand_total,amount_paid,status,purchased_at,created_by,posted_at)
           VALUES($1,$2,$3,$4,$5,'HTG',$6,$7,$8,$9,'posted',COALESCE($10::timestamptz,now()),$11,now()) RETURNING id,document_number AS number`,
           [DEMO_COMPANY_ID,ctx.locationId,supplierId,s(body.number)||`ACH-${Date.now()}`,s(body.supplierInvoice)||null,subtotal,tax,total,paid,body.date||null,ctx.userId]);
@@ -131,10 +134,10 @@ export async function POST(request: NextRequest, {params}: Ctx) {
         if(body.track_inventory!==false) await client.query(`INSERT INTO stock_movements(company_id,warehouse_id,product_id,movement_type,quantity_delta,unit_cost,currency_code,source_type,source_id,created_by)
           VALUES($1,$2,$3,'purchase_receipt',$4,$5,'HTG','purchase',$6,$7)`,[DEMO_COMPANY_ID,ctx.warehouseId,p.id,qty,cost,purchaseId,ctx.userId]);
         if(paid>0) await client.query(`INSERT INTO cash_movements(company_id,cash_session_id,direction,movement_type,description,reference,payment_method,currency_code,amount,source_type,source_id,created_by)
-          VALUES($1,$2,'out','supplier_payment',$3,$4,$5,'HTG',$6,'purchase',$7,$8)`,[DEMO_COMPANY_ID,ctx.cashSessionId,`Paiement achat ${h.rows[0].number}`,h.rows[0].number,s(body.method)||"cash",paid,purchaseId,ctx.userId]);
+          VALUES($1,$2,'out','supplier_payment',$3,$4,$5,'HTG',$6,'purchase',$7,$8)`,[DEMO_COMPANY_ID,ctx.cashSessionId,`Paiement achat ${h.rows[0].number}`,h.rows[0].number,paymentMethod(body.method),paid,purchaseId,ctx.userId]);
         if(paid>0) await client.query(`INSERT INTO supplier_payments(company_id,supplier_id,purchase_id,payment_number,payment_method,currency_code,exchange_rate,amount,functional_amount,status,paid_by)
           VALUES($1,$2,$3,$4,$5,'HTG',1,$6,$6,'posted',$7)`,
-          [DEMO_COMPANY_ID,supplierId,purchaseId,`DEC-${h.rows[0].number}`,s(body.method)||"cash",paid,ctx.userId]);
+          [DEMO_COMPANY_ID,supplierId,purchaseId,`DEC-${h.rows[0].number}`,paymentMethod(body.method),paid,ctx.userId]);
         await createAutoEntry(client,{kind:"purchase",sourceId:purchaseId,number:h.rows[0].number,date:body.date,amount:total,paid,journalCode:"AC"});
         return {id:purchaseId,number:h.rows[0].number,total};
       }
@@ -156,7 +159,7 @@ export async function POST(request: NextRequest, {params}: Ctx) {
         const direction=s(body.type).toLowerCase().includes("sortie")||s(body.type)==="out"?"out":"in";
         const r=await client.query(`INSERT INTO cash_movements(company_id,cash_session_id,direction,movement_type,description,reference,payment_method,currency_code,amount,created_by)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-          [DEMO_COMPANY_ID,ctx.cashSessionId,direction,s(body.category)||(direction==="in"?"deposit":"expense"),s(body.description),s(body.reference)||null,s(body.method)||"cash",s(body.currency)||"HTG",n(body.amount),ctx.userId]);
+          [DEMO_COMPANY_ID,ctx.cashSessionId,direction,s(body.category)||(direction==="in"?"deposit":"expense"),s(body.description),s(body.reference)||null,paymentMethod(body.method),(s(body.currency).toUpperCase()==="USD"?"USD":"HTG"),n(body.amount),ctx.userId]);
         return r.rows[0];
       }
       if(resource==="comptabilite") {
