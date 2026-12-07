@@ -1,8 +1,12 @@
-import { notFound } from "next/navigation";
-import AuthForm from "@/components/auth-form";
+import Link from "next/link";
 
-export default async function AuthPage({ params }: { params: Promise<{ mode: string }> }) {
-  const { mode } = await params;
-  if (mode !== "sign-in" && mode !== "sign-up") notFound();
-  return <AuthForm mode={mode} />;
+export default function AuthTemporarilyDisabled() {
+  return (
+    <main className="workspace">
+      <p className="eyebrow">OMNIKÈS</p>
+      <h1>Connexion temporairement suspendue</h1>
+      <p className="muted">Le service d'authentification sera réactivé après configuration.</p>
+      <Link href="/" className="back">← Retour à l'accueil</Link>
+    </main>
+  );
 }
