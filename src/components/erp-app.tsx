@@ -57,14 +57,30 @@ export default function ErpApp({ moduleId = "dashboard" }: { moduleId?: string }
 
   function openNew() { setEditing(null); setForm({ date: new Date().toISOString().slice(0,10) }); setShowForm(true); }
   function openEdit(row: Item) { setEditing(row); setForm(Object.fromEntries(Object.entries(row).filter(([k])=>k!=="id" && k!=="createdAt"))); setShowForm(true); }
-  function save(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!active) return;
-    const item = { ...form, id: editing?.id || crypto.randomUUID(), createdAt: editing?.createdAt || new Date().toISOString() } as Item;
-    setData(prev => ({ ...prev, [moduleId]: editing ? (prev[moduleId] || []).map(r=>r.id===editing.id?item:r) : [...(prev[moduleId] || []),item] }));
-    setShowForm(false); setEditing(null); setNotice("Enregistrement effectué sur cet appareil."); setTimeout(()=>setNotice(""),3000);
+    try {
+      const response = await fetch(`/api/erp/${moduleId}`, {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing ? { ...form, id: editing.id } : form),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Échec de l'enregistrement.");
+      setShowForm(false); setEditing(null); await refresh();
+      setNotice("Enregistrement sauvegardé dans Neon.");
+    } catch(error) { setNotice(error instanceof Error ? error.message : "Erreur d'enregistrement."); }
   }
-  function remove(id: string) { if (!confirm("Supprimer cet élément ?")) return; setData(prev=>({...prev,[moduleId]:(prev[moduleId]||[]).filter(r=>r.id!==id)})); }
+  async function remove(id: string) {
+    if (!confirm("Désactiver cet élément dans Neon ?")) return;
+    try {
+      const response = await fetch(`/api/erp/${moduleId}?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Suppression impossible.");
+      await refresh(); setNotice("Élément désactivé dans Neon.");
+    } catch(error) { setNotice(error instanceof Error ? error.message : "Erreur de suppression."); }
+  }
   function exportCsv() {
     const fields = active?.fields || [];
     const lines = [fields.map(f=>f.label).join(";"), ...rows.map(r=>fields.map(f=>String(r[f.key] || "").replaceAll("; ",", ")).join(";"))];
