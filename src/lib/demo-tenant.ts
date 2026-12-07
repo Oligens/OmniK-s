@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
 import { withTenantContext } from "@/lib/tenant";
 
@@ -80,7 +81,7 @@ export async function ensureDemoTenant() {
   } finally { client.release(); }
 }
 
-export async function withDemoTenant<T>(work: Parameters<typeof withTenantContext<T>>[2]) {
+export async function withDemoTenant<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
   await ensureDemoTenant();
   return withTenantContext(DEMO_AUTH_SUBJECT, DEMO_COMPANY_ID, work);
 }
