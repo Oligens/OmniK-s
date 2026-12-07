@@ -202,3 +202,16 @@ a { color: inherit; text-decoration: none; }
   .modal-actions { flex-wrap: wrap; }
   .modal-actions button { flex: 1; }
 }
+
+@media (max-width: 760px) {
+  .sidebar-collapsed .erp-sidebar .erp-brand > span:last-child,
+  .sidebar-collapsed .erp-sidebar .erp-company > span:nth-child(2),
+  .sidebar-collapsed .erp-sidebar .erp-company > span:last-child,
+  .sidebar-collapsed .erp-sidebar .nav-label,
+  .sidebar-collapsed .erp-sidebar nav a em,
+  .sidebar-collapsed .erp-sidebar .sidebar-foot small { display: initial; }
+  .sidebar-collapsed .erp-sidebar .erp-brand { justify-content: flex-start; }
+  .sidebar-collapsed .erp-sidebar .erp-company { justify-content: flex-start; }
+  .sidebar-collapsed .erp-sidebar nav a { justify-content: flex-start; }
+  .sidebar-collapsed .erp-sidebar .sidebar-foot { text-align: left; }
+}
