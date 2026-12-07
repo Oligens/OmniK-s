@@ -105,6 +105,9 @@ export async function POST(request: NextRequest, {params}: Ctx) {
           VALUES($1,$2,$3,'sale_issue',$4,$5,'HTG','sale',$6,$7)`,[DEMO_COMPANY_ID,ctx.warehouseId,p.id,-qty,n(body.unitCost),saleId,ctx.userId]);
         if(paid>0) await client.query(`INSERT INTO cash_movements(company_id,cash_session_id,direction,movement_type,description,reference,payment_method,currency_code,amount,source_type,source_id,created_by)
           VALUES($1,$2,'in','sale_receipt',$3,$4,$5,'HTG',$6,'sale',$7,$8)`,[DEMO_COMPANY_ID,ctx.cashSessionId,`Encaissement vente ${h.rows[0].number}`,h.rows[0].number,s(body.method)||"cash",paid,saleId,ctx.userId]);
+        if(paid>0 && customerId) await client.query(`INSERT INTO customer_payments(company_id,customer_id,sale_id,cash_session_id,payment_number,payment_method,currency_code,exchange_rate,amount,functional_amount,status,received_by)
+          VALUES($1,$2,$3,$4,$5,$6,'HTG',1,$7,$7,'posted',$8)`,
+          [DEMO_COMPANY_ID,customerId,saleId,ctx.cashSessionId,`ENC-${h.rows[0].number}`,s(body.method)||"cash",paid,ctx.userId]);
         await createAutoEntry(client,{kind:"sale",sourceId:saleId,number:h.rows[0].number,date:body.date,amount:total,paid,journalCode:"VT"});
         return {id:saleId,number:h.rows[0].number,total};
       }
@@ -124,6 +127,9 @@ export async function POST(request: NextRequest, {params}: Ctx) {
           VALUES($1,$2,$3,'purchase_receipt',$4,$5,'HTG','purchase',$6,$7)`,[DEMO_COMPANY_ID,ctx.warehouseId,p.id,qty,cost,purchaseId,ctx.userId]);
         if(paid>0) await client.query(`INSERT INTO cash_movements(company_id,cash_session_id,direction,movement_type,description,reference,payment_method,currency_code,amount,source_type,source_id,created_by)
           VALUES($1,$2,'out','supplier_payment',$3,$4,$5,'HTG',$6,'purchase',$7,$8)`,[DEMO_COMPANY_ID,ctx.cashSessionId,`Paiement achat ${h.rows[0].number}`,h.rows[0].number,s(body.method)||"cash",paid,purchaseId,ctx.userId]);
+        if(paid>0) await client.query(`INSERT INTO supplier_payments(company_id,supplier_id,purchase_id,payment_number,payment_method,currency_code,exchange_rate,amount,functional_amount,status,paid_by)
+          VALUES($1,$2,$3,$4,$5,'HTG',1,$6,$6,'posted',$7)`,
+          [DEMO_COMPANY_ID,supplierId,purchaseId,`DEC-${h.rows[0].number}`,s(body.method)||"cash",paid,ctx.userId]);
         await createAutoEntry(client,{kind:"purchase",sourceId:purchaseId,number:h.rows[0].number,date:body.date,amount:total,paid,journalCode:"AC"});
         return {id:purchaseId,number:h.rows[0].number,total};
       }
