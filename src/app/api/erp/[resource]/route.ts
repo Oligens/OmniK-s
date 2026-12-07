@@ -138,8 +138,12 @@ export async function POST(request: NextRequest, {params}: Ctx) {
         return {id:purchaseId,number:h.rows[0].number,total};
       }
       if(resource==="stocks") {
-        const productId=s(body.productId), qty=n(body.quantity), type=s(body.type)||"adjustment_in";
+        const productLookup=s(body.productId)||s(body.product), qty=n(body.quantity), type=s(body.type)||"adjustment_in";
+        const productResult=await client.query("SELECT id,purchase_cost FROM products WHERE company_id=$1 AND (id::text=$2 OR sku=$2 OR name ILIKE $3) LIMIT 1",[DEMO_COMPANY_ID,productLookup,productLookup]);
+        const productId=productResult.rows[0]?.id;
         if(!productId||!ctx.warehouseId||qty<=0) throw new Error("Produit, entrepôt et quantité positive obligatoires.");
+        const allowed=["opening","purchase_receipt","sale_issue","customer_return","supplier_return","adjustment_in","adjustment_out","transfer_in","transfer_out"];
+        if(!allowed.includes(type)) throw new Error("Type de mouvement de stock invalide.");
         const out=["sale_issue","supplier_return","adjustment_out","transfer_out"].includes(type);
         const r=await client.query(`INSERT INTO stock_movements(company_id,warehouse_id,product_id,movement_type,quantity_delta,unit_cost,currency_code,source_type,source_id,created_by)
           VALUES($1,$2,$3,$4,$5,$6,'HTG','manual',gen_random_uuid(),$7) RETURNING id`,
