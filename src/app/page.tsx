@@ -8,11 +8,10 @@ export default function HomePage() {
       <h1>Omni<span>Kès</span></h1>
       <p className="lead">Toute votre entreprise, dans un seul espace de gestion.</p>
       <div className="landing-actions">
-        <Link className="button primary" href="/auth/sign-in">Se connecter</Link>
-        <Link className="button secondary" href="/auth/sign-up">Créer un compte</Link>
+        <Link className="button primary" href="/dashboard">Découvrir l'application</Link>
       </div>
       <p className="subtle">Gestion commerciale · Caisse · Stocks · Comptabilité</p>
-
+      <p className="subtle">Mode de prévisualisation — authentification temporairement désactivée.</p>
     </main>
   );
 }

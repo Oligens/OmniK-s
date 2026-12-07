@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@neon/auth": "latest",
     "@vercel/functions": "^2.2.0",
     "next": "^16.0.0",
     "pg": "^8.16.3",
