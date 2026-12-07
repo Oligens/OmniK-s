@@ -200,3 +200,62 @@ async function createAutoEntry(client: PoolClient, input:{kind:"sale"|"purchase"
     if(outstanding>0) await client.query("INSERT INTO journal_entry_lines(company_id,journal_entry_id,account_id,credit,credit_functional) VALUES($1,$2,$3,$4,$4)",[DEMO_COMPANY_ID,entry.rows[0].id,byCode["2000"],outstanding]);
   }
 }
+
+
+export async function PUT(request: NextRequest, {params}: Ctx) {
+  const {resource}=await params;
+  let body: Record<string, any>;
+  try { body=await request.json(); } catch { return fail("Corps JSON invalide."); }
+  try {
+    const result=await withDemoTenant(async client=>{
+      const id=s(body.id);
+      if(!id) throw new Error("Identifiant manquant.");
+      if(resource==="clients") return (await client.query(
+        "UPDATE customers SET customer_code=$3,display_name=$4,phone=$5,email=$6,billing_address=$7,credit_limit=$8,updated_at=now() WHERE company_id=$1 AND id=$2 RETURNING id",
+        [DEMO_COMPANY_ID,id,s(body.code)||null,s(body.name),s(body.phone)||null,s(body.email)||null,s(body.address)||null,n(body.balance)]
+      )).rows[0];
+      if(resource==="fournisseurs") return (await client.query(
+        "UPDATE suppliers SET supplier_code=$3,display_name=$4,phone=$5,email=$6,address=$7 WHERE company_id=$1 AND id=$2 RETURNING id",
+        [DEMO_COMPANY_ID,id,s(body.code)||null,s(body.name),s(body.phone)||null,s(body.email)||null,s(body.address)||null]
+      )).rows[0];
+      if(resource==="produits") return (await client.query(
+        "UPDATE products SET sku=$3,name=$4,description=$5,unit_code=$6,sale_price=$7,purchase_cost=$8,tax_rate=$9,updated_at=now() WHERE company_id=$1 AND id=$2 RETURNING id",
+        [DEMO_COMPANY_ID,id,s(body.sku)||null,s(body.name),s(body.description)||null,s(body.unit)||"unit",n(body.price),n(body.cost),n(body.tax)/100]
+      )).rows[0];
+      if(resource==="etablissements") return (await client.query(
+        "UPDATE locations SET code=$3,name=$4,address=$5,phone=$6 WHERE company_id=$1 AND id=$2 RETURNING id",
+        [DEMO_COMPANY_ID,id,s(body.code),s(body.name),s(body.address)||null,s(body.phone)||null]
+      )).rows[0];
+      if(resource==="parametres") {
+        await client.query("UPDATE companies SET legal_name=$2,trade_name=$3,tax_identifier=$4,functional_currency_code=$5,updated_at=now() WHERE id=$1",
+          [DEMO_COMPANY_ID,s(body.company)||"OmniKès",s(body.trade_name)||null,s(body.taxId)||null,s(body.currency)||"HTG"]);
+        return {id:DEMO_COMPANY_ID};
+      }
+      throw new Error("Les documents financiers validés ne sont pas modifiables. Créez une écriture de contrepassation.");
+    });
+    if(!result) return fail("Enregistrement introuvable.",404);
+    return NextResponse.json({data:result});
+  } catch(error) {
+    console.error("OmniKes PUT",resource,error);
+    return fail(error instanceof Error?error.message:"Erreur de modification Neon",400);
+  }
+}
+
+export async function DELETE(request: NextRequest, {params}: Ctx) {
+  const {resource}=await params;
+  const id=request.nextUrl.searchParams.get("id");
+  if(!id) return fail("Identifiant manquant.");
+  try {
+    const result=await withDemoTenant(async client=>{
+      const tables: Record<string,string>={clients:"customers",fournisseurs:"suppliers",produits:"products",etablissements:"locations"};
+      const table=tables[resource];
+      if(!table) throw new Error("Suppression interdite pour ce type d'opération. Les mouvements et écritures financières doivent être corrigés par contrepassation.");
+      return (await client.query(`UPDATE ${table} SET is_active=false WHERE company_id=$1 AND id=$2 RETURNING id`,[DEMO_COMPANY_ID,id])).rows[0];
+    });
+    if(!result) return fail("Enregistrement introuvable.",404);
+    return NextResponse.json({data:result});
+  } catch(error) {
+    console.error("OmniKes DELETE",resource,error);
+    return fail(error instanceof Error?error.message:"Erreur de suppression Neon",400);
+  }
+}
