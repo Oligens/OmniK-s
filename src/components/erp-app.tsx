@@ -39,6 +39,8 @@ export default function ErpApp({ moduleId = "dashboard" }: { moduleId?: string }
   const [form, setForm] = useState<Record<string,string>>({});
   const [showForm, setShowForm] = useState(false);
   const [notice, setNotice] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   async function loadModule(id: string) {
     const response = await fetch(`/api/erp/${id}`, { cache: "no-store" });
@@ -103,15 +105,16 @@ export default function ErpApp({ moduleId = "dashboard" }: { moduleId?: string }
     const url = URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download=`omnikes-${moduleId}.csv`; a.click(); URL.revokeObjectURL(url);
   }
 
-  return <div className="erp-shell">
+  return <div className={`erp-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}${sidebarOpen ? " sidebar-open" : ""}`}>
+    {sidebarOpen && <button className="sidebar-backdrop" aria-label="Fermer le menu" onClick={() => setSidebarOpen(false)} />}
     <aside className="erp-sidebar">
       <Link href="/dashboard" className="erp-brand"><span className="erp-logo">O</span><span><b>OmniKès</b><small>GESTION INTÉGRÉE</small></span></Link>
       <div className="erp-company"><span className="company-dot">O</span><span><b>Mon entreprise</b><small>Espace de démonstration</small></span><span>⌄</span></div>
-      <nav>{groups.map(group=><section key={group.label}><p className="nav-label">{group.label}</p>{group.links.map(link=><Link key={link.id} href={link.id==="dashboard"?"/dashboard":`/gestion/${link.id}`} className={moduleId===link.id?"active":""}><span>{link.icon || "·"}</span>{link.label}</Link>)}</section>)}</nav>
+      <nav>{groups.map(group=><section key={group.label}><p className="nav-label">{group.label}</p>{group.links.map(link=><Link key={link.id} href={link.id==="dashboard"?"/dashboard":`/gestion/${link.id}`} onClick={() => setSidebarOpen(false)} title={link.label} className={moduleId===link.id?"active":""}><span>{link.icon || "·"}</span><em>{link.label}</em></Link>)}</section>)}</nav>
       <div className="sidebar-foot"><span className="online-dot"/> Mode aperçu ouvert <small>Base de démonstration ouverte</small></div>
     </aside>
     <main className="erp-main">
-      <header className="erp-topbar"><div className="breadcrumbs">OmniKès <span>/</span> {active?.title || "Vue d'ensemble"}</div><div className="top-actions"><span className="demo-chip">NEON · DÉMO OUVERTE</span><span className="user-avatar">O</span></div></header>
+      <header className="erp-topbar"><button className="menu-toggle" aria-label="Ouvrir ou replier le menu" onClick={() => { if (window.matchMedia("(max-width: 760px)").matches) setSidebarOpen(v => !v); else setSidebarCollapsed(v => !v); }}>☰</button><div className="breadcrumbs">OmniKès <span>/</span> {active?.title || "Vue d'ensemble"}</div><div className="top-actions"><span className="demo-chip">NEON · DÉMO OUVERTE</span><span className="user-avatar">O</span></div></header>
       <div className="erp-content">
         {!active ? <>
           <div className="page-heading"><div><p className="eyebrow">VOTRE ACTIVITÉ EN UN COUP D'ŒIL</p><h1>Tableau de bord</h1><p className="muted">Bienvenue dans votre espace de gestion OmniKès.</p></div><Link className="btn-gold" href="/gestion/ventes">＋ Nouvelle vente</Link></div>
