@@ -15,10 +15,7 @@ export const pool =
     max: 5,
     idleTimeoutMillis: 20_000,
     connectionTimeoutMillis: 10_000,
-    ssl: connectionString.includes("localhost") ? undefined : { rejectUnauthorized: true },
   });
 
 if (process.env.NODE_ENV !== "production") globalForDb.pgPool = pool;
-
-// Vercel Fluid compute keeps the pool warm and closes idle connections safely.
 if (process.env.VERCEL) attachDatabasePool(pool);
