@@ -90,11 +90,11 @@ export async function POST(request: NextRequest, {params}: Ctx) {
       }
       if(resource==="ventes") {
         if(!ctx.cashSessionId) throw new Error("Aucune session de caisse ouverte.");
-        const product=await client.query("SELECT id,name,sale_price,tax_rate,track_inventory FROM products WHERE company_id=$1 AND id=$2 AND is_active=true",[DEMO_COMPANY_ID,s(body.productId)]);
+        const product=await client.query("SELECT id,name,sale_price,tax_rate,track_inventory FROM products WHERE company_id=$1 AND (id::text=$2 OR sku=$2 OR name ILIKE $3) AND is_active=true",[DEMO_COMPANY_ID,s(body.productId)||s(body.product),s(body.productId)||s(body.product)]);
         if(!product.rowCount) throw new Error("Sélectionnez un produit existant.");
         const p=product.rows[0], qty=n(body.quantity)||1, price=n(body.unitPrice)||Number(p.sale_price), discount=n(body.discount), tax=n(body.tax);
         const subtotal=qty*price, total=Math.max(0,subtotal-discount+tax), paid=Math.min(total,Math.max(0,n(body.paid)));
-        const customerId=s(body.customerId)||null;
+        const customerLookup=s(body.customerId)||s(body.customer);\n        const customerResult=customerLookup?await client.query("SELECT id FROM customers WHERE company_id=$1 AND (id::text=$2 OR display_name ILIKE $3) LIMIT 1",[DEMO_COMPANY_ID,customerLookup,customerLookup]):{rows:[]};\n        const customerId=customerResult.rows[0]?.id||null;
         const h=await client.query(`INSERT INTO sales(company_id,location_id,customer_id,cash_session_id,document_number,currency_code,subtotal,discount_total,tax_total,grand_total,functional_total,amount_paid,status,sold_at,created_by,posted_at,notes)
           VALUES($1,$2,$3,$4,$5,'HTG',$6,$7,$8,$9,$9,$10,'posted',COALESCE($11::timestamptz,now()),$12,now(),$13) RETURNING id,document_number AS number`,
           [DEMO_COMPANY_ID,ctx.locationId,customerId,ctx.cashSessionId,s(body.number)||`VTE-${Date.now()}`,subtotal,discount,tax,total,paid,body.date||null,ctx.userId,s(body.description)||null]);
@@ -110,8 +110,8 @@ export async function POST(request: NextRequest, {params}: Ctx) {
       }
       if(resource==="achats") {
         if(!ctx.cashSessionId) throw new Error("Aucune session de caisse ouverte.");
-        const supplierId=s(body.supplierId);
-        const product=await client.query("SELECT id,name,purchase_cost FROM products WHERE company_id=$1 AND id=$2 AND is_active=true",[DEMO_COMPANY_ID,s(body.productId)]);
+        const supplierLookup=s(body.supplierId)||s(body.supplier);\n        const supplierResult=await client.query("SELECT id FROM suppliers WHERE company_id=$1 AND (id::text=$2 OR display_name ILIKE $3) LIMIT 1",[DEMO_COMPANY_ID,supplierLookup,supplierLookup]);\n        const supplierId=supplierResult.rows[0]?.id;
+        const product=await client.query("SELECT id,name,purchase_cost FROM products WHERE company_id=$1 AND (id::text=$2 OR sku=$2 OR name ILIKE $3) AND is_active=true",[DEMO_COMPANY_ID,s(body.productId)||s(body.product),s(body.productId)||s(body.product)]);
         if(!supplierId || !product.rowCount) throw new Error("Sélectionnez un fournisseur et un produit existants.");
         const p=product.rows[0], qty=n(body.quantity)||1, cost=n(body.unitCost)||Number(p.purchase_cost), tax=n(body.tax), subtotal=qty*cost,total=subtotal+tax,paid=Math.min(total,Math.max(0,n(body.paid)));
         const h=await client.query(`INSERT INTO purchases(company_id,location_id,supplier_id,document_number,supplier_invoice_number,currency_code,subtotal,tax_total,grand_total,amount_paid,status,purchased_at,created_by,posted_at)
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest, {params}: Ctx) {
         const out=["sale_issue","supplier_return","adjustment_out","transfer_out"].includes(type);
         const r=await client.query(`INSERT INTO stock_movements(company_id,warehouse_id,product_id,movement_type,quantity_delta,unit_cost,currency_code,source_type,source_id,created_by)
           VALUES($1,$2,$3,$4,$5,$6,'HTG','manual',gen_random_uuid(),$7) RETURNING id`,
-          [DEMO_COMPANY_ID,ctx.warehouseId,productId,type,out?-qty:qty,n(body.unitCost),ctx.userId]);
+          [DEMO_COMPANY_ID,ctx.warehouseId,productId,type,out?-qty:qty,n(body.unitCost)||Number(productResult.rows[0].purchase_cost),ctx.userId]);
         return r.rows[0];
       }
       if(resource==="caisse") {
