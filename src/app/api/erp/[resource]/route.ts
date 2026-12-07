@@ -38,7 +38,7 @@ async function list(client: PoolClient, resource: string) {
       FROM journal_entries e JOIN journals j ON j.id=e.journal_id AND j.company_id=e.company_id
       LEFT JOIN journal_entry_lines l ON l.journal_entry_id=e.id AND l.company_id=e.company_id
       WHERE e.company_id=$1 GROUP BY e.id,j.name ORDER BY e.entry_date DESC,e.created_at DESC`,[DEMO_COMPANY_ID])).rows;
-    case "etablissements": return (await client.query("SELECT id,code,name,address,phone,is_active FROM locations WHERE company_id=$1 ORDER BY created_at",[DEMO_COMPANY_ID])).rows;
+    case "etablissements": return (await client.query("SELECT id,code,name,address,phone,is_active FROM locations WHERE company_id=$1 ORDER BY created_at",[DEMO_COMPANY_ID])).rows;\n    case "employes": return (await client.query("SELECT id,employee_code AS code,full_name AS name,job_title AS position,phone,email,salary,currency_code AS currency,employment_status AS status,hired_at AS date FROM employees WHERE company_id=$1 ORDER BY created_at DESC",[DEMO_COMPANY_ID])).rows;
     case "parametres": return (await client.query("SELECT id,legal_name AS company,trade_name,tax_identifier AS \"taxId\",functional_currency_code AS currency,timezone FROM companies WHERE id=$1",[DEMO_COMPANY_ID])).rows;
     case "rapports": {
       const q=await client.query(`SELECT
@@ -236,7 +236,7 @@ export async function PUT(request: NextRequest, {params}: Ctx) {
         "UPDATE products SET sku=$3,name=$4,description=$5,unit_code=$6,sale_price=$7,purchase_cost=$8,tax_rate=$9,updated_at=now() WHERE company_id=$1 AND id=$2 RETURNING id",
         [DEMO_COMPANY_ID,id,s(body.sku)||null,s(body.name),s(body.description)||null,s(body.unit)||"unit",n(body.price),n(body.cost),n(body.tax)/100]
       )).rows[0];
-      if(resource==="etablissements") return (await client.query(
+      if(resource==="employes") return (await client.query("UPDATE employees SET employee_code=$3,full_name=$4,job_title=$5,phone=$6,email=$7,salary=$8,currency_code=$9,employment_status=$10,hired_at=$11,updated_at=now() WHERE company_id=$1 AND id=$2 RETURNING id",[DEMO_COMPANY_ID,id,s(body.code)||null,s(body.name),s(body.position)||null,s(body.phone)||null,s(body.email)||null,n(body.salary),s(body.currency)||"HTG",s(body.status)||"active",body.date||null])).rows[0];\n      if(resource==="etablissements") return (await client.query(
         "UPDATE locations SET code=$3,name=$4,address=$5,phone=$6 WHERE company_id=$1 AND id=$2 RETURNING id",
         [DEMO_COMPANY_ID,id,s(body.code),s(body.name),s(body.address)||null,s(body.phone)||null]
       )).rows[0];
@@ -261,7 +261,7 @@ export async function DELETE(request: NextRequest, {params}: Ctx) {
   if(!id) return fail("Identifiant manquant.");
   try {
     const result=await withDemoTenant(async client=>{
-      const tables: Record<string,string>={clients:"customers",fournisseurs:"suppliers",produits:"products",etablissements:"locations"};
+      const tables: Record<string,string>={clients:"customers",fournisseurs:"suppliers",produits:"products",etablissements:"locations",employes:"employees"};
       const table=tables[resource];
       if(!table) throw new Error("Suppression interdite pour ce type d'opération. Les mouvements et écritures financières doivent être corrigés par contrepassation.");
       return (await client.query(`UPDATE ${table} SET is_active=false WHERE company_id=$1 AND id=$2 RETURNING id`,[DEMO_COMPANY_ID,id])).rows[0];
