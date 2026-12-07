@@ -22,7 +22,7 @@ const modules: Record<string, ModuleDef> = {
   parametres: { title: "Paramètres", singular: "paramètre", description: "Informations de l'entreprise, devises et préférences.", icon: "⚙", fields: [{key:"company",label:"Nom de l'entreprise",required:true},{key:"taxId",label:"Matricule fiscal"},{key:"currency",label:"Devise principale"},{key:"address",label:"Adresse"},{key:"phone",label:"Téléphone"},{key:"email",label:"E-mail"}] },
 };
 
-const groups = [
+const groups: { label: string; links: { id: string; label: string; icon?: string }[] }[] = [
   { label: "PILOTAGE", links: [{id:"dashboard",label:"Tableau de bord",icon:"⌂"}] },
   { label: "GESTION COMMERCIALE", links: [{id:"clients",label:"Clients"},{id:"fournisseurs",label:"Fournisseurs"},{id:"produits",label:"Produits & services"},{id:"ventes",label:"Ventes / Point de vente"},{id:"achats",label:"Achats"}] },
   { label: "OPÉRATIONS", links: [{id:"stocks",label:"Stocks & entrepôts"},{id:"caisse",label:"Caisse & trésorerie"},{id:"employes",label:"Employés & équipes"},{id:"etablissements",label:"Établissements"}] },
